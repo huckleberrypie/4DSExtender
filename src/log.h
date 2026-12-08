@@ -1,0 +1,18 @@
+// The mod's log: one file next to the .asi, flushed line by line, so a crash
+// still leaves the last thing that happened on disk.
+
+#pragma once
+
+#include <windows.h>
+
+namespace m4w {
+
+void LogInit(HMODULE module);
+void LogShutdown();
+void Logf(const char *format, ...);
+
+// Logs once per unique message, to keep a per-vertex warning from filling the
+// file at 60 frames a second. Compares the formatted text.
+void LogOnce(const char *format, ...);
+
+} // namespace m4w
