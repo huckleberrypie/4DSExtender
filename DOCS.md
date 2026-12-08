@@ -110,7 +110,10 @@ links the runtime. It does not affect the mod's code or behaviour.
 1. Install an ASI loader (Ultimate ASI Loader as `dinput8.dll` or `winmm.dll`
    next to `Game.exe`).
 2. Copy `four_weights.asi` into the game folder.
-3. Start the game. `four_weights.log` appears next to the `.asi`.
+3. Optional: copy `four_weights.ini` next to it to turn the log on or off
+   (see below). Without the file the log is written, as before.
+4. Start the game. `four_weights.log` appears next to the `.asi` unless the
+   `.ini` turns it off.
 
 The mod waits up to 90 seconds for `LS3DF.dll`, asks it for its engine version,
 and hooks only when the answer is 395 (patch 1.2). Any other version is logged
@@ -118,8 +121,28 @@ and left alone, because the addresses above belong to 1.2.
 
 ## Log and crash reporting
 
+### The switch
+
+The log is optional. `four_weights.ini`, next to the `.asi`, controls it:
+
+```ini
+[4DSEnhancer]
+writelog=1
+```
+
+`writelog = 1` (or no file, no section, no key) writes the log; `writelog = 0`
+writes nothing — no file is created, not even the crash report lines. The
+setting is read once, when the `.asi` loads, so a change needs a game restart.
+The INI is the `.asi`'s own path with the extension replaced: the build is
+`four_weights.asi`, so the file is `four_weights.ini` next to it. If the mod's
+path cannot be read, logging stays on.
+
+### What it contains
+
 `four_weights.log` is written next to the `.asi`, one line at a time and
-flushed, so a crash still leaves the last line on disk. It records the engine
+flushed, so a crash still leaves the last line on disk. The header records the
+time, the log path and the `.ini` that was used, so a log tells you the switch
+was read. It records the engine
 version and hooked addresses, each model whose extended block was attached
 (file, frame index, lods), and anything that looked wrong:
 
@@ -131,7 +154,8 @@ version and hooked addresses, each model whose extended block was attached
 - every exception, with code, address and registers.
 
 Crash reporting installs a vectored exception handler and an unhandled
-exception filter. Both only log and pass the exception on; they do not swallow
+exception filter. Both only log (and do nothing when `writelog = 0`) and pass
+the exception on; they do not swallow
 a crash. Under MSVC each hook body additionally runs inside `__try`/`__except`,
 so a fault inside the extension is logged and skipped while the engine's own
 skinning result stays in place. Other compilers build without that per-call

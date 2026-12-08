@@ -1,5 +1,6 @@
 // The mod's log: one file next to the .asi, flushed line by line, so a crash
-// still leaves the last thing that happened on disk.
+// still leaves the last thing that happened on disk. The .ini next to the .asi
+// turns it off (`[4DSEnhancer] writelog = 0`); everything below is a no-op then.
 
 #pragma once
 

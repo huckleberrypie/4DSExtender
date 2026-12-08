@@ -15,6 +15,38 @@ const int kMaxOnce = 32;
 char g_once[kMaxOnce][200];
 int g_once_count = 0;
 
+// The .ini next to the .asi switches the log on and off:
+//
+//     [4DSEnhancer]
+//     writelog = 0
+//
+// A missing file, section or key means "write it", the behaviour the mod had
+// before the switch existed.
+const char *kIniSection = "4DSEnhancer";
+const char *kIniKey = "writelog";
+
+// The .ini that sits next to the .asi: same folder, same stem. Leaves the
+// buffer empty when the module's path is unknown.
+void ini_path_of(HMODULE module, char *buffer, int size) {
+    buffer[0] = '\0';
+    DWORD length = GetModuleFileNameA(module, buffer, size);
+    if (length == 0 || length >= (DWORD)size) {
+        buffer[0] = '\0';
+        return;
+    }
+    char *dot = strrchr(buffer, '.');
+    char *slash = strrchr(buffer, '\\');
+    if (dot && (!slash || dot > slash))
+        *dot = '\0';
+    strcat(buffer, ".ini");
+}
+
+bool logging_enabled(const char *ini) {
+    if (!ini || !*ini)
+        return false;
+    return GetPrivateProfileIntA(kIniSection, kIniKey, 0, ini) != 0;
+}
+
 void format_time(char *buffer, int size) {
     SYSTEMTIME st;
     GetLocalTime(&st);
@@ -36,7 +68,6 @@ void write_line(const char *text) {
 void LogInit(HMODULE module) {
     if (g_ready)
         return;
-    InitializeCriticalSection(&g_lock);
 
     char path[MAX_PATH];
     DWORD length = GetModuleFileNameA(module, path, sizeof(path));
@@ -50,11 +81,18 @@ void LogInit(HMODULE module) {
         strcat(path, ".log");
     }
 
+    char ini[MAX_PATH];
+    ini_path_of(module, ini, sizeof(ini));
+    if (!logging_enabled(ini))
+        return;   // switched off: no file, and every Logf is a no-op
+
+    InitializeCriticalSection(&g_lock);
     g_file = fopen(path, "a");
     g_ready = (g_file != NULL);
     if (g_ready) {
         Logf("---- four_weights ----");
         Logf("log: %s", path);
+        Logf("ini: %s (writelog on)", *ini ? ini : "none");
 
         static const char *kEasterEggs[] = {
             "CHARGEMENT DU TERMINAL...",
@@ -67,7 +105,7 @@ void LogInit(HMODULE module) {
             roll ^= qpc.LowPart;
 
         for (int i = 0; i < 3; ++i) {
-            if (((roll >> (i * 2)) & 3u) == 0u)
+            if (((roll >> (i * 5)) % 20u) == 0u)
                 Logf("%s", kEasterEggs[i]);
         }
     }
