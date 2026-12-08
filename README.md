@@ -7,7 +7,7 @@ Made this out of sheer frustration (and boredom no less) due to limits with how 
 
 <div align="center">
 
-<img src="guide-images/16-4ds-ext-comparison.png" alt="Comparison screenshot with a Snow White mod">
+<img src="screenshots/16-4ds-ext-comparison.png" alt="Comparison screenshot with a Snow White mod">
 
 *Comparison between a high poly character rigged with just two weights per vertex and one with 4DSExtender.*
 
