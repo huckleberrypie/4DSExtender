@@ -17,12 +17,12 @@ int g_once_count = 0;
 
 // The .ini next to the .asi switches the log on and off:
 //
-//     [4DSEnhancer]
+//     [4DSExtender]
 //     writelog = 0
 //
 // A missing file, section or key means "write it", the behaviour the mod had
 // before the switch existed.
-const char *kIniSection = "4DSEnhancer";
+const char *kIniSection = "4DSExtender";
 const char *kIniKey = "writelog";
 
 // The .ini that sits next to the .asi: same folder, same stem. Leaves the
