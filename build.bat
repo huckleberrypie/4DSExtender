@@ -24,7 +24,7 @@ if not exist build mkdir build
 
 cl /nologo /LD /O2 /MT /EHsc /W3 /D_CRT_SECURE_NO_WARNINGS ^
     /Fo:build\ /Fd:build\ ^
-    src\asi.cpp src\log.cpp src\detour.cpp src\ext4.cpp src\skin.cpp ^
+    src\asi.cpp src\log.cpp src\detour.cpp src\ext4.cpp src\skin.cpp src\shadow.cpp ^
     /link /OUT:build\four_weights.asi /SUBSYSTEM:WINDOWS /RELEASE ^
     kernel32.lib user32.lib
 

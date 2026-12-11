@@ -29,6 +29,8 @@
 #include "detour.h"
 #include "ext4.h"
 #include "skin.h"
+#include "shadow.h"
+#include "layout.h"
 
 using namespace m4w;
 
@@ -37,6 +39,9 @@ namespace {
 // LS3DF 1.2, from mafia-re's // FUNCTION: annotations.
 const DWORD kUpdateLodVerticesRva = 0x10054f60 - 0x10000000;
 const DWORD kSinglemeshLoadImageRva = 0x10056860 - 0x10000000;
+// I3D_shadow::Prepare (I3d_shadow.cpp): vertices, light and texture of every
+// shadow of the scene, before the visuals are queued.
+const DWORD kShadowPrepareRva = 0x10052a90 - 0x10000000;
 // The loader sets this to the file it is reading; I3d_singlemesh::LoadImage
 // runs inside that read (mafia-re: load4ds.cpp).
 const DWORD kImageFileNameRva = 0x101c3c04 - 0x10000000;
@@ -45,9 +50,11 @@ const int kEngineVersion12 = 395;
 
 typedef void (__thiscall *UpdateLodVerticesFn)(void *self, int lod_index);
 typedef void (__thiscall *LoadImageFn)(void *self);
+typedef void (__thiscall *ShadowPrepareFn)(void *self);
 
 UpdateLodVerticesFn g_original_update = NULL;
 LoadImageFn g_original_load = NULL;
+ShadowPrepareFn g_original_prepare = NULL;
 bool g_installed = false;
 
 volatile LONG g_in_handler = 0;
@@ -89,6 +96,17 @@ void __declspec(noinline) __fastcall HookLoadImage(void *self, void * /*edx*/) {
 
     M4W_GUARD_BEGIN
         SkinAttach(self);
+    M4W_GUARD_END
+}
+
+// After the engine's own vertices, light and mask, the shadow's mask is drawn
+// again from the caster's real geometry (shadow.cpp).
+void __declspec(noinline) __fastcall HookShadowPrepare(void *self, void * /*edx*/) {
+    if (g_original_prepare)
+        g_original_prepare(self);
+
+    M4W_GUARD_BEGIN
+        ShadowAfterPrepare(self);
     M4W_GUARD_END
 }
 
@@ -141,6 +159,28 @@ void install() {
 
     SkinInstall(image_file_name);
 
+    if (ShadowEnabled()) {
+        void *prepare = base + kShadowPrepareRva;
+        IDirect3DDevice8 **device =
+            (IDirect3DDevice8 **)(base + layout::IGRAPH_DEVICE_RVA);
+        if (!is_code(prepare)) {
+            Logf("install: unexpected code at %p; not hooking the shadows",
+                 prepare);
+        } else {
+            ShadowSetDevice(device);
+            ShadowSetCamera((void **)(base + layout::CURRENT_CAMERA_RVA));
+            if (InstallDetour(prepare, (void *)&HookShadowPrepare,
+                              (void **)&g_original_prepare)) {
+                Logf("install: shadows hooked at %p (device slot %p)", prepare,
+                     (void *)device);
+            } else {
+                Logf("install: could not hook I3D_shadow::Prepare");
+            }
+        }
+    } else {
+        Logf("install: shadow maps are off; the engine's own shadows stay");
+    }
+
     if (!InstallDetour(update, (void *)&HookUpdateLodVertices,
                        (void **)&g_original_update)) {
         Logf("install: could not hook UpdateLodVertices");
@@ -166,14 +206,47 @@ DWORD WINAPI InstallThread(LPVOID) {
     return 0;
 }
 
+// The module an address belongs to, and the offset in it: "LS3DF.dll+5AC2E".
+// An address alone says nothing in a game that keeps its DLLs at a fixed base,
+// so a fault can be named from mafia-re's annotations with this text.
+void describe_address(void *address, char *out, int size) {
+    out[0] = '\0';
+    if (!address || size < 8)
+        return;
+    HMODULE module = NULL;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            (LPCSTR)address, &module) || !module)
+        return;
+    char path[MAX_PATH];
+    path[0] = '\0';
+    if (!GetModuleFileNameA(module, path, sizeof(path)))
+        return;
+    const char *name = strrchr(path, '\\');
+    name = name ? name + 1 : path;
+    _snprintf(out, size, "%s+%lX", name,
+              (unsigned long)((const char *)address - (const char *)module));
+    out[size - 1] = '\0';
+}
+
 LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
     if (InterlockedExchange(&g_in_handler, 1) != 0)
         return EXCEPTION_CONTINUE_SEARCH;
 
     if (info && info->ExceptionRecord) {
         EXCEPTION_RECORD *record = info->ExceptionRecord;
-        Logf("exception %08lX at %p (flags %08lX)",
-             record->ExceptionCode, record->ExceptionAddress,
+        // 0xE06D7363 is a C++ exception (the "msc" marker), and 0x40010006 is
+        // OutputDebugString. Both are normal control flow: the engine throws and
+        // catches them, and logging them filled 36 lines at start-up alone.
+        if (record->ExceptionCode == 0xE06D7363 ||
+            record->ExceptionCode == 0x40010006) {
+            InterlockedExchange(&g_in_handler, 0);
+            return EXCEPTION_CONTINUE_SEARCH;
+        }
+        char where[160];
+        describe_address(record->ExceptionAddress, where, sizeof(where));
+        Logf("exception %08lX at %p (%s; flags %08lX)",
+             record->ExceptionCode, record->ExceptionAddress, where,
              record->ExceptionFlags);
         if (record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION &&
             record->NumberParameters >= 2) {
@@ -228,6 +301,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         DisableThreadLibraryCalls(module);
         LogInit(module);
         Logf("loaded");
+        ShadowInit(module);
         install_handlers();
 
         HANDLE thread = CreateThread(NULL, 0, InstallThread, module, 0, NULL);
@@ -242,6 +316,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         }
         SkinShutdown();
         ExtShutdown();
+        ShadowShutdown();
         Logf("unloaded");
         LogShutdown();
     }

@@ -11,9 +11,38 @@ CRITICAL_SECTION g_lock;
 bool g_ready = false;
 FILE *g_file = NULL;
 
-const int kMaxOnce = 32;
-char g_once[kMaxOnce][200];
-int g_once_count = 0;
+// LogOnce keeps the hash of every text it has written and writes a text only
+// the first time it is ever seen. The alternative, TEXT* a table of strings that
+// stops growing after N entries but still logs every call whose text is not in
+// it, logs a per-frame message tens of thousands of times: the log here filled
+// 32 slots with model names on the first frame, so the shadow pass's two
+// per-frame lines went to disk with a flush each, 75,000 times in 80 s.
+const int kMaxOnce = 1024;
+unsigned g_once_hash[kMaxOnce];   // 0 is an empty slot
+
+unsigned hash_text(const char *text) {
+    unsigned h = 2166136261u;      // FNV-1a
+    while (*text)
+        h = (h ^ (unsigned char)*text++) * 16777619u;
+    return h ? h : 1u;             // never 0: that marks an empty slot
+}
+
+// true when the text was written before. A new text takes the first empty slot
+// of its probe run; a table with no empty slot left drops new texts, which is
+// safer than logging them on every call.
+bool already_logged(unsigned h) {
+    unsigned slot = h % (unsigned)kMaxOnce;
+    for (int i = 0; i < kMaxOnce; ++i) {
+        unsigned at = (slot + (unsigned)i) % (unsigned)kMaxOnce;
+        if (g_once_hash[at] == 0) {
+            g_once_hash[at] = h;
+            return false;
+        }
+        if (g_once_hash[at] == h)
+            return true;
+    }
+    return true;
+}
 
 // The .ini next to the .asi switches the log on and off:
 //
@@ -125,6 +154,10 @@ void LogShutdown() {
     DeleteCriticalSection(&g_lock);
 }
 
+bool LogEnabled() {
+    return g_ready && g_file != NULL;
+}
+
 void Logf(const char *format, ...) {
     if (!g_ready || !g_file)
         return;
@@ -151,15 +184,8 @@ void LogOnce(const char *format, ...) {
     text[sizeof(text) - 1] = '\0';
 
     EnterCriticalSection(&g_lock);
-    for (int i = 0; i < g_once_count; ++i) {
-        if (strcmp(g_once[i], text) == 0) {
-            LeaveCriticalSection(&g_lock);
-            return;
-        }
-    }
-    if (g_once_count < kMaxOnce)
-        strcpy(g_once[g_once_count++], text);
-    write_line(text);
+    if (!already_logged(hash_text(text)))
+        write_line(text);
     LeaveCriticalSection(&g_lock);
 }
 

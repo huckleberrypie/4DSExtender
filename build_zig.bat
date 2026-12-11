@@ -31,7 +31,7 @@ if not exist build mkdir build
 "%ZIGEXE%" c++ -target x86-windows-gnu -std=c++98 -O2 ^
     -Wall -Wextra -Wno-unused-parameter -D_CRT_SECURE_NO_WARNINGS ^
     -shared -o build\four_weights.dll ^
-    src\asi.cpp src\log.cpp src\detour.cpp src\ext4.cpp src\skin.cpp ^
+    src\asi.cpp src\log.cpp src\detour.cpp src\ext4.cpp src\skin.cpp src\shadow.cpp ^
     -lkernel32 -luser32
 
 if errorlevel 1 goto failed

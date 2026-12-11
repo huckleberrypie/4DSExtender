@@ -15,10 +15,14 @@ Made this out of sheer frustration (and boredom no less) due to limits with how 
 
 Further technical details can be found in DOCS.md, but the basic gist of this is that vanilla LS3D is not only limited to accepting just two weights per vertex, but those weights have to be from a parent-child relationship e.g. a blend between thigh and calf bones and not between a left and right thigh like in the case of skirt fabric. This mod bypasses those limits through an extended payload in the 4DS file where those extra values are stored and read by the game.
 
+As a bonus I have also added an experimental enhanced shadow map feature where the game should now use the real object geometry rather than a simplified proxy mesh. See Instructions below for details. This will however incur some performance penalty compared to the vanilla solution; running the game with a wrapper like DXVK should alleviate these performance issues (which tbh you should for an old game anyway). A demo video of the feature can be found [here](https://youtu.be/Z5rj9NID5dE).
+
 ## Instructions
 To install, just copy ``four_weights.asi`` to your game's installation folder and make sure that you also have an ASI loader such as [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases).
 
 Logging is optional: copy ``four_weights.ini`` next to the ``.asi`` and set ``writelog = 0`` under ``[4DSEnhancer]`` to stop the mod writing ``four_weights.log``. Leave the file out and the log is written as before. The setting is read when the game starts.
+
+The same `.ini` also carries the optional shadow maps for characters and cars (`[Shadows] enabled`, `resolution`, `characters`, `vehicles`). With `enabled=1` the shadow of a dynamic object is drawn from its real geometry with D3D8 instead of the stock `.6ds` proxy mesh; with `enabled=0` the engine's own shadows are used and nothing is hooked. See DOCS.md for the details.
 
 For developers, you can build the mod using the [Zig compiler](https://ziglang.org) through build_zig.bat or the equivalent MSVC build.bat script.
 

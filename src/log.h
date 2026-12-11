@@ -12,6 +12,10 @@ void LogInit(HMODULE module);
 void LogShutdown();
 void Logf(const char *format, ...);
 
+// True when writelog is on. The profiler does nothing when it is off, so a
+// game with the log switched off pays no timing at all.
+bool LogEnabled();
+
 // Logs once per unique message, to keep a per-vertex warning from filling the
 // file at 60 frames a second. Compares the formatted text.
 void LogOnce(const char *format, ...);
